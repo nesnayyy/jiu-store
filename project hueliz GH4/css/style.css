@@ -1,0 +1,2373 @@
+/* ============================================================
+   JIU — сайт-визитка аниме-магазина
+   Чистый HTML5 + CSS3 (без фреймворков и сборщиков)
+   ------------------------------------------------------------
+   ПРАВИЛО СКОШЕННЫХ РАМОК:
+   любая панель = .frame__panel (position:relative, overflow:visible)
+                 + .frame__body  (clip-path  → фон и контент)
+                 + .frame__stroke (SVG-контур с vector-effect:non-scaling-stroke)
+   clip-path и SVG-path ДОЛЖНЫ совпадать по координатам —
+   меняй их всегда парой, см. комментарии у каждой панели.
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   1. ДИЗАЙН-СИСТЕМА
+   ------------------------------------------------------------ */
+:root {
+  /* палитра (светлая тема по умолчанию) */
+  --bg-main: #FFFFFF;
+  --bg-surface: #FFFFFF;
+  --text-primary: #0D0D0D;
+  --text-secondary: rgba(13, 13, 13, .62);
+  --border-color: #0D0D0D;
+  --border-accent: #0D0D0D;
+  --accent-red: #E60012;
+  --shadow-hard: #0D0D0D;
+  --shadow-subtle: rgba(13, 13, 13, .14);
+
+  /* алиасы для совместимости */
+  --bg-paper: var(--bg-main);
+  --ink-black: var(--text-primary);
+  --ink-soft: var(--text-secondary);
+  --paper-tone: rgba(13, 13, 13, .10);
+  --red-tone: rgba(230, 0, 18, .07);
+  --surface-dot: rgba(13, 13, 13, .055);
+  --cat-fade: #FFFFFF;
+  --cat-fade-mid: rgba(255, 255, 255, .7);
+  --canvas-dot: rgba(0, 0, 0, .12);
+  --canvas-dot-accent: #E60012;
+
+  /* геометрия манга-фреймов */
+  --frame-stroke: 8;          /* полная ширина штриха SVG → видимая часть 4px */
+  --gutter: 14px;             /* белый зазор между фреймами (12–16px) */
+  --cut: 6%;                  /* глубина диагонального скоса (задаётся per-frame) */
+
+  /* Высота скошенной грани в ПИКСЕЛЯХ — общая для Hero и перебивки.
+     Один и тот же px-угол => грани строго параллельны, а зазор между ними
+     одинаков по всей ширине контейнера. */
+  --slash: clamp(36px, 5.4vh, 57px);
+
+  /* шрифты (кириллица есть в обоих) */
+  --font-display: 'Russo One', 'Arial Black', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* контейнер */
+  --page-max: 1240px;
+  --page-pad: clamp(16px, 3vw, 40px);
+}
+
+[data-theme="dark"] {
+  --bg-main: #0F0F11;
+  --bg-surface: #18181C;
+  --text-primary: #EDEAE2;
+  --text-secondary: #A19E95;
+  --border-color: #33333A;
+  --border-accent: #EDEAE2;
+  --accent-red: #E61E2A;
+  --shadow-hard: #E61E2A;
+  --shadow-subtle: #2A2A32;
+
+  --paper-tone: rgba(237, 234, 226, .08);
+  --red-tone: rgba(230, 30, 42, .11);
+  --surface-dot: rgba(237, 234, 226, .05);
+  --cat-fade: #18181C;
+  --cat-fade-mid: rgba(24, 24, 28, .78);
+  --canvas-dot: rgba(237, 234, 226, .14);
+  --canvas-dot-accent: #E61E2A;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+::selection,
+*::selection {
+  background: var(--accent-red);
+  color: #FFFFFF;
+  text-shadow: 0 0 10px rgba(230, 0, 18, .65);
+}
+
+::-moz-selection,
+*::-moz-selection {
+  background: var(--accent-red);
+  color: #FFFFFF;
+  text-shadow: 0 0 10px rgba(230, 0, 18, .65);
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+  background-color: var(--bg-main);
+  transition: background-color 0.25s ease;
+}
+
+body {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: clamp(17px, 1.15vw, 20px);   /* крупный текст: аудитория 16–60+ */
+  line-height: 1.6;
+  background-color: var(--bg-main);
+  /* фоновое свечение (точки скринтона рисует интерактивный #bg-dots) */
+  background-image:
+    radial-gradient(1100px 620px at 82% -8%, var(--red-tone), transparent 62%),
+    radial-gradient(900px 520px at 4% 42%, rgba(13, 13, 13, .05), transparent 60%);
+  overflow-x: hidden;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+#bg-dots {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+.page {
+  width: min(100% - var(--page-pad) * 2, var(--page-max));
+  margin-inline: auto;
+  padding-block: clamp(16px, 2.4vw, 32px) clamp(48px, 8vw, 96px);
+}
+
+/* ------------------------------------------------------------
+   2. СИСТЕМА СКОШЕННЫХ МАНГА-ФРЕЙМОВ
+   ------------------------------------------------------------ */
+.frame + .frame {
+  margin-top: var(--gutter);           /* белый зазор между панелями */
+}
+
+/* перебивка «наезжает» на нижний вылет скоса Hero, поэтому отступ считаем
+   от базового зазора: верхняя грань перебивки повторяет угол нижней грани
+   Hero и опускается от неё ровно на --gutter по всей ширине контейнера */
+.frame + .frame--eye {
+  margin-top: calc(var(--gutter) - var(--slash));
+}
+
+.frame__panel {
+  position: relative;                  /* якорь для рамки и breakout-слоя */
+  overflow: visible;                   /* ВАЖНО: сюда вылезает .panel-breakout */
+}
+
+/* внутренний слой: фон + контент, строго обрезаны по скошенной форме */
+.frame__body {
+  position: relative;
+  z-index: 1;
+  background-color: var(--bg-surface);
+  /* более мелкий, «чистый» скринтон внутри панели */
+  background-image: radial-gradient(circle at 1px 1px, var(--surface-dot) 1px, transparent 1.5px);
+  background-size: 17px 17px;
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+/*
+  Адаптивный контур: preserveAspectRatio="none" растягивает путь,
+  vector-effect="non-scaling-stroke" держит штрих ровно 4px на любой ширине.
+  Штрих рисуется ПОВЕРХ .frame__body (порядок в DOM), поэтому край всегда чёткий.
+  overflow у <svg> оставлен по умолчанию (hidden) — наружная половина штриха
+  скрыта, панель остаётся строго внутри своих границ.
+*/
+.frame__stroke {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.frame__stroke path {
+  fill: none;
+  stroke: var(--border-color);
+  stroke-width: var(--frame-stroke);    /* 8px → 4px видимой рамки */
+  stroke-linejoin: miter;
+  stroke-miterlimit: 4;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 0.25s ease;
+}
+
+/* --- разбивка контура на «основную часть» + «ленту скоса» -------------
+   Лента = полоса высотой --slash у верхней/нижней кромки панели.
+   В ленте координата 100% == --slash px, поэтому скошенная линия
+   рисуется с одинаковым ПИКСЕЛЬНЫМ углом у всех фреймов.          */
+.frame__stroke--band-bottom {           /* нижняя лента: линия скоса Hero */
+  top: auto;
+  bottom: 0;
+  height: var(--slash);
+}
+
+.frame__stroke--main-bottom {           /* остаток контура Hero (верх + бока) */
+  bottom: auto;
+  height: calc(100% - var(--slash));
+}
+
+.frame__stroke--band-top {              /* верхняя лента: линия скоса перебивки */
+  bottom: auto;
+  top: 0;
+  height: var(--slash);
+}
+
+.frame__stroke--main-top {              /* остаток контура перебивки (бока + низ) */
+  top: var(--slash);
+  bottom: auto;
+  height: calc(100% - var(--slash));
+}
+
+/* ------------------------------------------------------------
+   3. УТИЛИТЫ ДЛЯ ГРАФИКИ МАНГИ
+   ------------------------------------------------------------ */
+
+/* любой скан: сливаем белую бумагу скана с фоном панели */
+.manga-scan {
+  filter: grayscale(100%) contrast(135%) brightness(105%);
+  mix-blend-mode: multiply;
+}
+
+/* слой, который вылезает поверх чёрных рамок */
+.panel-breakout {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;                 /* не блокирует кнопки и текст */
+}
+
+/* ------------------------------------------------------------
+   4. КОМПОНЕНТ ЛОГОТИПА
+   ------------------------------------------------------------ */
+.brand-logo {
+  display: inline-block;
+  line-height: 0;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.brand-logo:focus-visible {
+  outline: 3px solid var(--ink-black);
+  outline-offset: 6px;
+}
+
+/* ——— стили для будущей растровой замены (images/logo.png) ——— */
+.brand-logo__img {
+  display: block;
+  max-height: clamp(64px, 9vw, 108px);  /* высота логотипа */
+  width: auto;                          /* ширина по пропорциям */
+  object-fit: contain;                  /* не растягиваем */
+  object-position: left center;
+}
+
+.brand-logo__svg {
+  width: auto;
+  height: clamp(64px, 9vw, 108px);      /* синхронно с .brand-logo__img */
+}
+
+.brand-logo__word {
+  font-family: var(--font-display);
+  font-size: 92px;
+  letter-spacing: .02em;
+  fill: var(--ink-black);
+}
+
+.brand-logo__kanji {
+  font-family: 'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', 'Segoe UI', sans-serif;
+  font-size: 66px;
+  font-weight: 700;
+  fill: var(--bg-paper);
+}
+
+.brand-logo__bar {
+  fill: var(--text-primary);
+  transform-origin: left center;
+  transition: fill 0.25s ease;
+}
+
+/* переключатель темы в правом верхнем углу Hero */
+.theme-toggle {
+  position: absolute;
+  top: clamp(14px, 2vw, 24px);
+  right: clamp(14px, 2vw, 24px);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: .5em;
+  padding: .55em .95em;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 3px solid var(--border-accent);
+  box-shadow: 4px 4px 0 var(--shadow-hard);
+  font-family: var(--font-display);
+  font-size: clamp(13px, 1.1vw, 16px);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform .16s ease, box-shadow .16s ease;
+}
+
+.theme-toggle__kanji {
+  display: inline-grid;
+  place-items: center;
+  width: 1.45em;
+  height: 1.45em;
+  background: var(--accent-red);
+  color: #FFFFFF;
+  font-family: 'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', 'Segoe UI', sans-serif;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.theme-toggle:hover,
+.theme-toggle:focus-visible {
+  transform: translate(3px, 3px);
+  box-shadow: 2px 2px 0 var(--shadow-hard);
+  border-color: var(--accent-red);
+}
+
+.theme-toggle:focus-visible {
+  outline: 3px solid var(--border-accent);
+  outline-offset: 5px;
+}
+
+.theme-toggle:active {
+  transform: translate(5px, 5px);
+  box-shadow: 0 0 0 var(--shadow-hard);
+}
+
+/* ------------------------------------------------------------
+   5. ОБЩИЕ ЭЛЕМЕНТЫ КОНТЕНТА
+   ------------------------------------------------------------ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-display);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn__label {
+  display: inline-flex;
+  align-items: center;
+  gap: .55em;
+  padding: .78em 1.5em;
+  color: var(--bg-paper);
+  background: var(--accent-red);
+  border: 3px solid var(--ink-black);
+  box-shadow: 7px 7px 0 var(--ink-black);
+  font-size: clamp(17px, 1.5vw, 22px);
+  letter-spacing: .03em;
+  transform: skewX(-7deg);
+  transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+
+.btn__label > * {
+  transform: skewX(7deg);
+}
+
+.btn__icon {
+  width: 1.25em;
+  height: 1.25em;
+  fill: currentColor;
+  flex: none;
+}
+
+.btn:hover .btn__label,
+.btn:focus-visible .btn__label {
+  background: #C60010;
+  transform: skewX(-7deg) translate(4px, 4px);
+  box-shadow: 3px 3px 0 var(--ink-black);
+}
+
+.btn:focus-visible {
+  outline: 3px solid var(--ink-black);
+  outline-offset: 6px;
+}
+
+.btn:active .btn__label {
+  transform: skewX(-7deg) translate(7px, 7px);
+  box-shadow: 0 0 0 var(--ink-black);
+}
+
+/* ------------------------------------------------------------
+   6. HERO — ОБЛОВКА
+   скошенный нижний край: 0 0, 100% 0, 100% (100% - var(--slash)), 0 100%
+   ------------------------------------------------------------ */
+.hero__body {
+  /* !!! пари с path="M0,0 L100,0 L100,100 M0,0 L0,100" + нижней лентой скоса */
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--slash)), 0 100%);
+  min-height: clamp(440px, 64vh, 660px);
+  display: flex;
+  align-items: center;
+  padding: clamp(24px, 3.6vw, 52px) clamp(22px, 5vw, 76px) clamp(52px, 6.5vw, 88px);
+}
+
+/* радиальные спидлайны: только по краям, центр остаётся чистым */
+.speedlines {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.speedlines__g line {
+  stroke: var(--ink-black);
+  stroke-opacity: .55;
+  stroke-linecap: butt;
+  vector-effect: non-scaling-stroke;
+}
+
+.hero__content {
+  position: relative;
+  z-index: 2;                          /* выше спидлайнов и персонажа */
+  max-width: 46rem;
+}
+
+.hero__character {
+  position: absolute;
+  right: clamp(-70px, -4vw, -30px);
+  bottom: calc(var(--slash) - 18px);
+  z-index: 1;
+  width: clamp(400px, 50vw, 700px);
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(4px 6px 0 rgba(13, 13, 13, .12));
+}
+
+.hero__peek {
+  top: clamp(-14px, -1.1vw, -7px);
+  right: clamp(110px, 16vw, 250px);
+  width: clamp(130px, 16vw, 210px);
+  height: auto;
+  transform: rotate(180deg);
+  user-select: none;
+  filter: drop-shadow(-3px -4px 0 rgba(13, 13, 13, .12));
+}
+
+.brand-logo {
+  margin-bottom: clamp(18px, 2.4vw, 30px);
+}
+
+.hero__kicker {
+  margin: 0 0 .6em;
+  font-family: var(--font-display);
+  font-size: clamp(13px, 1.1vw, 16px);
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--accent-red);
+}
+
+.hero__title {
+  margin: 0 0 .38em;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(40px, 7.4vw, 96px);
+  line-height: 1.02;
+  letter-spacing: .005em;
+  text-transform: uppercase;
+  color: var(--ink-black);
+  /* белая «выбивка» под текстом, чтобы спидлайны не мешали читать */
+  text-shadow:
+    0 0 14px var(--bg-paper),
+    0 0 26px var(--bg-paper),
+    3px 3px 0 var(--bg-paper);
+}
+
+.hero__subtitle {
+  display: block;
+  width: fit-content;
+  margin: 0 0 clamp(26px, 3.4vw, 42px);
+  max-width: 34ch;
+  padding: .48em .88em;
+  font-size: clamp(18px, 1.6vw, 24px);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink-black);
+  background: var(--bg-paper);
+  border: 2px solid var(--ink-black);
+  border-left: 5px solid var(--accent-red);
+  box-shadow: 4px 4px 0 var(--ink-black);
+}
+
+/* ——— breakout: катана диагонально выходит за правый край Hero ———
+   right  держит ~20px вылета клинка за правую линию рамки,
+   bottom поднимает рукоять ВНУТРЬ фрейма: она заканчивается выше
+   нижнего скоса Hero и на ~15px выше верхней рамки перебивки,
+   rotate(30deg) ведёт клинок вверх-вправо. */
+.hero__breakout {
+  right: calc(clamp(80px, 7.5vw, 107.5px) - 24px);  /* вылет кончика клинка за рамку */
+  bottom: calc(var(--slash) + 26px);
+  width: clamp(166px, 15.5vw, 224px);
+  transform: rotate(30deg);
+  transform-origin: bottom center;
+}
+
+.hero__katana {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(5px 6px 0 rgba(13, 13, 13, .18));
+}
+
+/* ------------------------------------------------------------
+   7. ПЕРЕБИВКА — EYE-CUT
+   узкий горизонтальный фрейм: верх параллелен нижнему скосу Hero,
+   бока строго вертикальны по всей ширине контейнера,
+   низ горизонтален — как и верх блока категорий под ним
+   ------------------------------------------------------------ */
+.eye__body {
+  /* !!! пари с лентой скоса + path="M0,0 L0,100 L100,100 L100,0" */
+  clip-path: polygon(0 var(--slash), 100% 0, 100% 100%, 0 100%);
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 3vw, 44px);
+  padding: calc(var(--slash) + 14px) clamp(26px, 4.5vw, 64px) clamp(20px, 2.4vw, 32px);
+}
+
+.eye__scan {
+  flex: 0 1 clamp(240px, 38vw, 460px);  /* узкая врезка */
+  min-width: 0;
+}
+
+.scan__body {
+  /* !!! пари с path="M4,0 L100,0 L96,100 L0,100 Z" */
+  clip-path: polygon(4% 0, 100% 0, 96% 100%, 0 100%);
+  aspect-ratio: 535 / 179;
+  padding: 0;
+  background: var(--bg-paper);
+  overflow: hidden;
+}
+
+.scan__art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.scan__art--color {
+  mix-blend-mode: multiply;
+  filter: contrast(115%);
+}
+
+.eye__slogan {
+  flex: 1 1 auto;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3.4vw, 46px);
+  line-height: 1.12;
+  text-transform: uppercase;
+  letter-spacing: .01em;
+  color: var(--ink-black);
+}
+
+.eye__slogan-accent {
+  color: var(--accent-red);
+}
+
+/* ------------------------------------------------------------
+   8. КАТЕГОРИИ — АСИММЕТРИЧНЫЙ РАЗВОРОТ ИЗ 5 ФРЕЙМОВ
+   Сетка 24 колонки, gap 3px (стыки = clip-path + SVG-контур ПАРОЙ):
+     ряд 1: 01 = 14fr, 02 = 10fr   (нижний край ряда восходит вправо)
+     ряд 2: 03 = 8fr, 04 = 9fr, 05 = 7fr (верхний край повторяет скос)
+   Высота строк одинаковая — от этого зависят проценты скоcов.
+   ------------------------------------------------------------ */
+.section-title {
+  margin: 0 0 clamp(14px, 1.6vw, 22px);
+  line-height: 0;
+}
+
+.section-title__label {
+  display: inline-block;
+  padding: .5em 1.1em .55em;
+  color: var(--bg-paper);
+  background: var(--ink-black);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(18px, 2.2vw, 30px);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  transform: skewX(-7deg);
+  box-shadow: 6px 6px 0 var(--accent-red);
+}
+
+.categories {
+  margin-top: clamp(40px, 6vw, 80px);
+}
+
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  grid-template-rows: repeat(2, clamp(300px, 27vw, 360px));
+  gap: 0;                           /* зазор целиком задаётся скоcами панелей */
+}
+
+.cat--1 { grid-column: span 14; }
+.cat--2 { grid-column: span 10; margin-left: -17px; }   /* наезд на стык → зазор ~11–17px */
+.cat--3 { grid-column: span 8;  }
+.cat--4 { grid-column: span 9;  margin-left: -12px; }
+.cat--5 { grid-column: span 7;  margin-left: -10px; }
+
+/* растягиваем панель на всю высоту строки сетки */
+.cat > .frame__panel,
+.step > .frame__panel {
+  height: 100%;
+}
+
+/* ——— парные геометрии: clip-path панели == её SVG-контур ——— */
+.cat--1 .cat__body { clip-path: polygon(0 0, 100% 0, 94% 98.3%, 0 100%); }
+.cat--2 .cat__body { clip-path: polygon(6% 0, 100% 0, 100% 97%, 0 98.3%); }
+.cat--3 .cat__body { clip-path: polygon(0 4.1%, 100% 3.1%, 94% 100%, 0 100%); }
+.cat--4 .cat__body { clip-path: polygon(6% 3.1%, 100% 1.98%, 94% 100%, 0 100%); }
+.cat--5 .cat__body { clip-path: polygon(6% 2%, 100% 1.1%, 100% 100%, 0 100%); }
+
+.cat__body {
+  position: relative;
+  height: 100%;
+  overflow: hidden;                 /* скан не вылезает за скоcы */
+  display: flex;
+  align-items: flex-end;
+  padding: clamp(20px, 2.4vw, 34px);
+}
+
+/* мягкий градиент слева направо поверх скана, под текстом */
+.cat__body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--cat-fade) 30%, var(--cat-fade-mid) 60%, transparent 100%);
+}
+
+/* ——— фоновый слот под скан: контрастный и читаемый ——— */
+.cat__scan {
+  position: absolute;
+  inset: -4%;                       /* запас под scale(1.05) */
+  z-index: 0;
+  background-color: var(--bg-paper);
+  opacity: .42;
+  filter: grayscale(100%) contrast(130%);
+  mix-blend-mode: multiply;
+  transition: opacity .3s ease, transform .45s cubic-bezier(.2, .7, .3, 1);
+  will-change: opacity, transform;
+}
+
+.cat__art,
+.cat__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cat--1 .cat__img {
+  object-fit: contain;
+  object-position: center;
+  padding: 24px 44px;
+  transform: scale(.82);
+  transform-origin: center;
+}
+
+.cat--3 .cat__img {
+  object-fit: contain;
+  object-position: 82% center;
+  padding: 10px 18px;
+  transform: scale(.8);
+  transform-origin: 82% center;
+}
+
+.cat--4 .cat__img {
+  object-fit: contain;
+  object-position: right center;
+  padding: 12px 18px;
+}
+
+.cat--5 .cat__img {
+  object-position: center 15%;
+}
+
+/* красно-черный акцент поверх скана при наведении */
+.cat__scan::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent-red);
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity .3s ease;
+}
+
+.cat:hover .cat__scan,
+.cat:focus-within .cat__scan {
+  opacity: .62;
+  transform: scale(1.05);
+}
+
+.cat:hover .cat__scan::after,
+.cat:focus-within .cat__scan::after {
+  opacity: .55;
+}
+
+/* ——— контент категории ——— */
+.cat__content {
+  position: relative;
+  z-index: 2;
+  max-width: 34ch;
+}
+
+.cat__num {
+  display: inline-block;
+  margin-bottom: .5em;
+  padding: .18em .6em;
+  color: var(--bg-paper);
+  background: var(--ink-black);
+  font-family: var(--font-display);
+  font-size: clamp(14px, 1.3vw, 18px);
+  letter-spacing: .1em;
+  transform: skewX(-7deg);
+}
+
+.cat__title {
+  margin: 0 0 .3em;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(24px, 2.8vw, 40px);
+  line-height: 1.06;
+  text-transform: uppercase;
+  color: var(--ink-black);
+  /* белая выбивка: текст читается и поверх проявленного скана */
+  text-shadow: 0 0 7px var(--bg-paper), 0 0 16px var(--bg-paper), 2px 2px 0 var(--bg-paper);
+}
+
+.cat__desc {
+  margin: 0 0 clamp(14px, 1.6vw, 22px);
+  font-size: clamp(16px, 1.2vw, 19px);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  text-shadow: 0 0 7px var(--bg-paper), 0 0 14px var(--bg-paper);
+}
+
+.cat__link {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-size: clamp(15px, 1.2vw, 18px);
+  letter-spacing: .03em;
+  color: var(--accent-red);
+  text-decoration: none;
+  border-bottom: 3px solid var(--accent-red);
+  padding-bottom: .2em;
+  text-shadow: 0 0 6px var(--bg-paper), 0 0 14px var(--bg-paper);
+  transition: color .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+.cat__link::after {
+  content: " →";
+}
+
+.cat__link:hover,
+.cat__link:focus-visible {
+  color: var(--ink-black);
+  border-color: var(--ink-black);
+  transform: translateX(4px);
+}
+
+.cat__link:focus-visible {
+  outline: 3px solid var(--ink-black);
+  outline-offset: 5px;
+}
+
+/* ——— 02. VHS-ГЛИТЧ ПРИ НАВЕДЕНИИ ——— */
+.cat--vhs .cat__body::before {
+  z-index: 1;
+  opacity: 1;
+  background: linear-gradient(90deg, var(--cat-fade) 30%, var(--cat-fade-mid) 60%, transparent 100%);
+}
+
+.cat--vhs .cat__body::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -20%;
+  height: 18%;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(230, 0, 18, .28),
+    rgba(13, 13, 13, .18),
+    transparent
+  );
+}
+
+.cat--vhs:hover .cat__body::before,
+.cat--vhs:focus-within .cat__body::before {
+  z-index: 1;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(13, 13, 13, .16) 0 1px,
+      transparent 1px 4px
+    ),
+    linear-gradient(90deg, var(--cat-fade) 30%, var(--cat-fade-mid) 60%, transparent 100%);
+  animation: vhs-scanlines 5.5s linear infinite;
+}
+
+.cat--vhs:hover .cat__body::after,
+.cat--vhs:focus-within .cat__body::after {
+  opacity: 1;
+  animation: vhs-band 2.4s linear infinite;
+}
+
+/* RGB-сдвиг теней заголовка и номера */
+.cat--vhs:hover .cat__title,
+.cat--vhs:focus-within .cat__title,
+.cat--vhs:hover .cat__num,
+.cat--vhs:focus-within .cat__num {
+  animation: vhs-jitter .32s steps(2, end) infinite;
+  text-shadow:
+    2px 0 rgba(230, 0, 18, .8),
+    -2px 0 rgba(0, 160, 255, .6),
+    0 0 8px var(--bg-paper),
+    0 0 18px var(--bg-paper);
+}
+
+@keyframes vhs-scanlines {
+  to { background-position: 0 40px; }
+}
+
+@keyframes vhs-band {
+  0%   { transform: translateY(0); }
+  100% { transform: translateY(760%); }
+}
+
+@keyframes vhs-jitter {
+  0%, 100% { transform: translateX(0); }
+  50%      { transform: translateX(-2px); }
+}
+
+/* ------------------------------------------------------------
+   9. КАК ОФОРМИТЬ ЗАКАЗ — 3 ФРЕЙМА СО СКОШЕННЫМИ СТЫКАМИ
+   ------------------------------------------------------------ */
+.steps {
+  margin-top: clamp(44px, 6.5vw, 88px);
+}
+
+.steps__grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;                           /* зазор целиком задаётся скоcами */
+}
+
+/* манга-связки на стыках между панелями (десктоп) */
+.step__connector {
+  position: absolute;
+  top: 50%;
+  z-index: 20;
+  padding: .24em .58em;
+  color: var(--ink-black);
+  background: var(--bg-paper);
+  border: 3px solid var(--ink-black);
+  box-shadow: 3px 3px 0 var(--accent-red);
+  font-family: 'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', 'Inter', system-ui, sans-serif;
+  font-weight: 900;
+  font-size: clamp(15px, 1.35vw, 19px);
+  line-height: 1.1;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+.step__connector--12 {
+  left: 33.333%;
+  transform: translate(-50%, -50%) rotate(-7deg) skewX(-6deg);
+}
+
+.step__connector--23 {
+  left: 66.666%;
+  transform: translate(-50%, -50%) rotate(5deg) skewX(-6deg);
+}
+
+/* наезд на стык → ровный белый зазор ~14px между скошенными гранями */
+.step:nth-child(2),
+.step:nth-child(3) {
+  margin-left: -11px;
+}
+
+/* парные геометрии: clip-path панели == её SVG-контур */
+.step:nth-child(1) .step__body { clip-path: polygon(0 0, 100% 0, 94% 100%, 0 100%); }
+.step:nth-child(2) .step__body { clip-path: polygon(6% 0, 100% 0, 94% 100%, 0 100%); }
+.step:nth-child(3) .step__body {
+  clip-path: polygon(6% 0, 100% 0, 100% 100%, 0 100%);
+  background-color: #111;
+  background-image: none;
+}
+
+.step__body {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: clamp(36px, 4vw, 52px) clamp(18px, 2.4vw, 34px) clamp(24px, 2.8vw, 38px);
+}
+
+/* Панель 01: скринтон, сгущающийся к низу */
+.step:nth-child(1) .step__body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle at 1.5px 1.5px, rgba(13, 13, 13, .24) 1.5px, transparent 2px);
+  background-size: 10px 10px;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .28) 0%, rgba(0, 0, 0, .95) 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .28) 0%, rgba(0, 0, 0, .95) 100%);
+  opacity: .72;
+  transition: opacity .25s ease;
+}
+
+.step:nth-child(1):hover .step__body::before,
+.step:nth-child(1):focus-within .step__body::before {
+  opacity: 1;
+}
+
+/* Панель 02: радиальные линии фокуса (manga speed lines) */
+.step__bg-lines {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: .15;
+  transition: opacity .25s ease;
+}
+
+.step:nth-child(2):hover .step__bg-lines,
+.step:nth-child(2):focus-within .step__bg-lines {
+  opacity: .28;
+}
+
+/* Панель 03: тёмный фон с белыми горизонтальными линиями скорости */
+.step:nth-child(3) .step__body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, .13) 0 1px,
+    transparent 1px 7px,
+    rgba(255, 255, 255, .07) 7px 8px,
+    transparent 8px 17px
+  );
+  opacity: .68;
+  transition: opacity .25s ease;
+}
+
+.step:nth-child(3):hover .step__body::before,
+.step:nth-child(3):focus-within .step__body::before {
+  opacity: 1;
+}
+
+.step:nth-child(3) .bubble__dashes path {
+  stroke: #FFFFFF;
+}
+
+/* ------------------------------------------------------------
+   речевой пузырь — у каждого шага СВОЙ манга-тип контура:
+   01 — овальный talk-баббл с изогнутым хвостиком,
+   02 — остроконечный action-баббл (зубчатый контур + красный акцент),
+   03 — угловатая плашка с двойной рамкой и штрихами движения.
+   Контур рисует .bubble__shape (SVG, обводка 3px, растягивается с бабблом).
+   ------------------------------------------------------------ */
+.step__bubble {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(32px, 3.6vw, 46px) clamp(30px, 3.4vw, 46px);
+  text-align: center;                 /* крупный текст строго по центру */
+  transition: transform .24s cubic-bezier(.16, 1, .3, 1);
+}
+
+/* SVG-контур: лежит под текстом и повторяет форму бабbla */
+.bubble__shape {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;                  /* хвост и штрихи движения выходят за бокс */
+  pointer-events: none;
+  filter: drop-shadow(5px 5px 0 #000);
+  transition: filter .24s ease;
+}
+
+.bubble__shape path {
+  fill: var(--bg-paper);
+  stroke: var(--ink-black);
+  stroke-width: 3;                    /* чёткая обводка 3px */
+  stroke-linejoin: miter;
+  stroke-miterlimit: 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.bubble__shape .bubble__inner {       /* двойная рамка плашки — только линия */
+  fill: none;
+}
+
+.bubble__shape .bubble__dashes path {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* контент бабbla — всегда поверх контура */
+.step__title,
+.step__text {
+  position: relative;
+  z-index: 1;
+}
+
+/* ——— 01: классический разговорный пузырь ——— */
+.step__bubble--talk {
+  margin-bottom: clamp(34px, 4vw, 56px);   /* место под хвостик */
+}
+
+/* ——— 02: экспрессивный action-баббл ——— */
+.step__bubble--burst .bubble__shape {
+  filter: drop-shadow(5px 5px 0 #E50914);
+}
+
+/* ——— 03: плашка-объявление с штрихами движения ——— */
+.step__bubble--plate {
+  padding: clamp(34px, 3.8vw, 50px) clamp(38px, 4.2vw, 54px);
+}
+
+/* hover-анимация панелей */
+.step:hover .step__bubble,
+.step:focus-within .step__bubble {
+  transform: scale(1.03) rotate(-1deg);
+}
+
+.step:hover .bubble__shape,
+.step:focus-within .bubble__shape {
+  filter: drop-shadow(5px 5px 0 #E50914);
+}
+
+/* бейдж-наклейка поверх верхней границы облачка */
+.step__num {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 2;
+  margin-bottom: 0;
+  padding: .22em .72em;
+  color: var(--bg-paper);
+  background: var(--accent-red);
+  border: 3px solid var(--ink-black);
+  box-shadow: 2px 2px 0 #000;
+  font-family: var(--font-display);
+  font-size: clamp(15px, 1.3vw, 19px);
+  line-height: 1.1;
+  letter-spacing: .08em;
+  transform: translate(-50%, -58%) rotate(-4deg);
+}
+
+.step__title {
+  margin: 0 0 .4em;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(19px, 1.8vw, 25px);
+  line-height: 1.16;
+  text-transform: uppercase;
+  color: var(--ink-black);
+}
+
+.step__text {
+  margin: 0;
+  font-size: clamp(16px, 1.15vw, 18px);
+  font-weight: 500;
+  line-height: 1.5;
+  color: #1f1f1f;
+}
+
+/* ------------------------------------------------------------
+   10. ФИНАЛЬНЫЙ ФРЕЙМ «TO BE CONTINUED» + ФУТЕР
+   ------------------------------------------------------------ */
+.frame--tbc {
+  margin-top: clamp(44px, 6.5vw, 88px);
+}
+
+.tbc__body {
+  /* !!! пари с path="M0,0 L100,0 L100,94 L0,100 Z" */
+  clip-path: polygon(0 0, 100% 0, 100% 94%, 0 100%);
+  position: relative;
+  min-height: clamp(300px, 36vw, 420px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(18px, 3.2vw, 48px);
+  padding: clamp(22px, 3.2vw, 44px) 0 0 clamp(22px, 5vw, 76px);
+}
+
+.tbc__character {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  align-self: flex-end;
+  margin-left: auto;
+  margin-bottom: clamp(18px, 2.4vw, 26px);
+  width: clamp(250px, 33vw, 440px);
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(5px 5px 0 rgba(13, 13, 13, .14));
+}
+
+/* лёгкий скринтон в углах финального фрейма */
+.tbc__body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle at 1.5px 1.5px, rgba(13, 13, 13, .16) 1.4px, transparent 1.8px);
+  background-size: 9px 9px;
+  -webkit-mask-image: radial-gradient(ellipse 68% 66% at 34% 58%, transparent 25%, rgba(0, 0, 0, .9) 100%);
+  mask-image: radial-gradient(ellipse 68% 66% at 34% 58%, transparent 25%, rgba(0, 0, 0, .9) 100%);
+}
+
+.speedlines--dense .speedlines__g line {
+  stroke-opacity: .34;
+}
+
+.tbc__content {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  max-width: 52rem;
+  padding-bottom: clamp(30px, 3.8vw, 50px);
+}
+
+.tbc__kicker {
+  margin: 0 0 .5em;
+  font-family: var(--font-display);
+  font-size: clamp(13px, 1.1vw, 16px);
+  letter-spacing: .24em;
+  text-transform: uppercase;
+  color: var(--accent-red);
+}
+
+.tbc__title {
+  margin: 0 0 clamp(24px, 3vw, 40px);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(32px, 5.6vw, 74px);
+  line-height: 1.04;
+  text-transform: uppercase;
+  color: var(--ink-black);
+  text-shadow:
+    0 0 12px var(--bg-paper),
+    0 0 24px var(--bg-paper),
+    3px 3px 0 var(--bg-paper);
+}
+
+.tbc__arrow {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-left: .12em;
+  transform: translateY(-.06em);
+}
+
+.tbc__arrow-svg {
+  width: clamp(56px, 8.5vw, 114px);
+  height: auto;
+  filter: drop-shadow(4px 4px 0 var(--accent-red));
+}
+
+.tbc__arrow-svg path:first-child {
+  fill: var(--text-primary);
+  transition: fill 0.25s ease;
+}
+
+.tbc__arrow-svg path:last-child {
+  fill: var(--bg-surface);
+  transition: fill 0.25s ease;
+}
+
+.tbc__red {
+  display: block;
+  color: var(--accent-red);
+}
+
+.tbc__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(20px, 3vw, 44px);
+}
+
+.btn--lg .btn__label {
+  font-size: clamp(18px, 1.8vw, 26px);
+  padding: .9em 1.7em;
+  box-shadow: 9px 9px 0 var(--ink-black);
+}
+
+/* ——— QR-код ——— */
+.qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px 8px;
+  background: var(--bg-paper);
+  border: 3px solid var(--ink-black);
+  box-shadow: 6px 6px 0 var(--ink-black);
+  transform: skewX(-7deg);
+}
+
+.qr > * {
+  transform: skewX(7deg);
+}
+
+.qr__svg,
+.qr__img {
+  width: clamp(96px, 11vw, 140px);
+  height: auto;
+  object-fit: contain;
+}
+
+.qr__caption {
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ink-black);
+}
+
+/* ——— breakout: VHS-кассета вылетает из правого края ——— */
+.tbc__breakout {
+  right: clamp(-20px, -1vw, -8px);
+  top: clamp(18px, 4vw, 54px);
+  width: clamp(150px, 21vw, 290px);
+  transform: rotate(-6deg);
+}
+
+.tbc__vhs {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(6px 7px 0 rgba(13, 13, 13, .2));
+}
+
+/* ——— футер (инвертированный тёмный) ——— */
+.footer {
+  position: relative;
+  border-top: 3px solid var(--accent-red);
+  margin-top: clamp(40px, 6vw, 72px);
+  background-color: #111111;
+  background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, .06) 1px, transparent 1.5px);
+  background-size: 17px 17px;
+}
+
+.footer__inner {
+  width: min(100% - var(--page-pad) * 2, var(--page-max));
+  margin-inline: auto;
+  padding-block: clamp(28px, 3.6vw, 46px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px clamp(20px, 3vw, 44px);
+}
+
+.footer__logo {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.4vw, 32px);
+  letter-spacing: .04em;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.footer__note {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, .65);
+}
+
+.footer__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(14px, 2vw, 28px);
+  margin-left: auto;
+}
+
+.footer__nav a {
+  font-family: var(--font-display);
+  font-size: 15px;
+  letter-spacing: .03em;
+  color: #ffffff;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  transition: color .16s ease, border-color .16s ease;
+}
+
+.footer__nav a:hover,
+.footer__nav a:focus-visible {
+  color: var(--accent-red);
+  border-bottom-color: var(--accent-red);
+}
+
+.footer__up {
+  display: inline-flex;
+  align-items: center;
+  gap: .3em;
+}
+
+.footer__up-arrow {
+  display: inline-block;
+  transition: transform .16s ease;
+}
+
+.footer__up:hover .footer__up-arrow,
+.footer__up:focus-visible .footer__up-arrow {
+  transform: translateY(-2px);
+}
+
+.footer__copy {
+  margin: 0;
+  width: 100%;
+  font-size: 14px;
+  color: rgba(255, 255, 255, .65);
+}
+
+/* ------------------------------------------------------------
+   11. АДАПТИВНОСТЬ (планшеты до 960px и смартфоны 360px–480px)
+   ------------------------------------------------------------ */
+@media (max-width: 960px) {
+  :root {
+    --frame-stroke: 6;                  /* 6px → чёткая 3px чёрная рамка */
+    --slash: clamp(32px, 5vw, 44px);
+  }
+
+  /* категории и шаги перестраиваем в одну вертикальную колонку,
+     сохраняя фирменные скошенные стыки (clip-path + SVG-контуры) */
+  .cat-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .steps__grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .step__body {
+    padding: clamp(38px, 5vw, 48px) clamp(18px, 4vw, 30px) clamp(26px, 4vw, 36px);
+  }
+
+  .step__connector {
+    display: none;
+  }
+
+  /* в одной колонке горизонтальные наезды на стык не нужны */
+  .cat--2,
+  .cat--4,
+  .cat--5,
+  .step:nth-child(2),
+  .step:nth-child(3) {
+    margin-left: 0;
+  }
+
+  .cat__body {
+    min-height: 260px;
+  }
+
+  .hero__breakout {
+    width: clamp(130px, 26vw, 200px);
+    right: -18px;
+  }
+
+  .hero__character {
+    width: clamp(300px, 50vw, 460px);
+    right: clamp(-50px, -4vw, -20px);
+    opacity: .9;
+  }
+
+  .tbc__breakout {
+    width: clamp(140px, 28vw, 220px);
+    right: -14px;
+  }
+}
+
+@media (max-width: 720px) {
+  /* скошенная грань привязана к фиксированной высоте мобильного Hero (560px * 7%) */
+  :root {
+    --slash: 39px;
+  }
+
+  .hero__body {
+    min-height: 480px;
+    align-items: flex-start;
+    padding-bottom: clamp(72px, 20vw, 120px);
+  }
+
+  .hero__breakout {
+    width: clamp(112px, 34vw, 170px);
+    bottom: calc(var(--slash) + 20px);   /* рукоять внутри Hero и выше рамки перебивки */
+    right: -18px;
+    /* на узком экране меньший разворот: 16deg даёт тот же ~20px вылета
+       киссаки за правую линию, но цуба не наезжает на кнопку CTA */
+    transform: rotate(16deg);
+  }
+
+  .hero__character {
+    width: clamp(240px, 64vw, 340px);
+    right: -24px;
+    bottom: calc(var(--slash) - 12px);
+    opacity: .26;
+  }
+
+  .hero__peek {
+    top: -6px;
+    width: clamp(84px, 24vw, 120px);
+    right: 16px;
+    opacity: .95;
+  }
+
+  .eye__body {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: calc(var(--slash) + 12px) 22px 22px;
+  }
+
+  .eye__scan {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .eye__slogan {
+    font-size: clamp(20px, 6.4vw, 30px);
+  }
+
+  .cat-grid {
+    gap: 12px;
+  }
+
+  .tbc__body {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 360px;
+    padding-bottom: 0;
+  }
+
+  .tbc__content {
+    padding-right: 22px;
+    padding-bottom: 0;
+  }
+
+  .tbc__character {
+    align-self: center;
+    margin-left: 0;
+    margin-bottom: 24px;
+    width: clamp(210px, 60vw, 290px);
+  }
+
+  .footer__nav {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  /* секретная кассетка остаётся в правом нижнем углу футера,
+     а копирайту оставляем отступ справа */
+  .vhs-secret {
+    right: 12px;
+    bottom: 12px;
+    min-height: 44px;
+    padding: 6px 8px;
+  }
+
+  .footer__copy {
+    padding-right: 118px;
+  }
+
+  .modal__actions .btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  :root {
+    --page-pad: 14px;
+  }
+
+  body {
+    font-size: 17px;
+  }
+
+  .hero__body {
+    padding: 24px 18px 120px;
+  }
+
+  .btn__label {
+    min-height: 48px;
+    padding: .75em 1.25em;
+    font-size: 17px;
+  }
+
+  .tbc__body {
+    padding: 26px 18px 115px;
+  }
+
+  .modal {
+    padding: 12px;
+  }
+
+  .modal__card {
+    padding: 28px 18px 22px;
+    border-width: 3px;
+    box-shadow: 8px 8px 0 var(--ink-black);
+  }
+
+  .modal__close {
+    width: 44px;
+    height: 44px;
+    top: 18px;
+    right: 12px;
+  }
+
+  .modal__title {
+    font-size: 24px;
+  }
+
+  .modal__code-value {
+    font-size: clamp(26px, 8vw, 34px);
+  }
+
+  .modal__actions .btn__label {
+    width: 100%;
+    justify-content: center;
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .qr {
+    margin-inline: 4px;
+  }
+}
+
+/* ============================================================
+   12. ИНТЕРАКТИВ — всё оживляет js/main.js (чистый Vanilla JS)
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   12.1 ЗАСТАВКА «Разрез катаной»
+   Две чёрные «полу-плиты» = треугольники по диагонали (0,100%)-(100%,0).
+   Блик идёт по этой же диагонали: rotate(-45deg) == направление (1,-1).
+   ------------------------------------------------------------ */
+.intro {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
+  /* чёрный фон дают сами плиты — тогда тряска ничего не обнажает */
+}
+
+/* на 30px больше вьюпорта: запас под микротряску, чтобы края не «поехали» */
+.intro__stage {
+  position: absolute;
+  inset: -30px;
+}
+
+.intro.is-slash .intro__stage {
+  animation: introShake .32s cubic-bezier(.36, .07, .19, .97) both;
+}
+
+@keyframes introShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  12%      { transform: translate3d(-11px, 6px, 0) rotate(-.35deg); }
+  28%      { transform: translate3d(9px, -7px, 0) rotate(.3deg); }
+  44%      { transform: translate3d(-8px, -5px, 0) rotate(-.2deg); }
+  60%      { transform: translate3d(7px, 6px, 0) rotate(.25deg); }
+  80%      { transform: translate3d(-4px, 2px, 0) rotate(-.1deg); }
+}
+
+.intro__slab {
+  position: absolute;
+  inset: 0;
+  background: var(--ink-black);
+}
+
+/* линия разреза: от нижнего-левого к верхнему-правому углу.
+   Каждый клинок на 14px заходит за линию — стык без «волоска»
+   (обе половины одного цвета, наложение не видно). */
+.intro__slab--a { clip-path: polygon(0 0, calc(100% + 14px) 14px, 14px calc(100% + 14px)); }
+.intro__slab--b { clip-path: polygon(calc(100% - 14px) -14px, 100% 100%, -14px calc(100% - 14px)); }
+
+/* 64% > 50% — этого достаточно, чтобы каждый клинок ушёл целиком за экран
+   (см. неравенство H·dx + W·dy < -H·W) */
+.intro.is-open .intro__slab--a {
+  animation: slabSplitA .52s cubic-bezier(.5, 0, .75, .2) forwards;
+}
+.intro.is-open .intro__slab--b {
+  animation: slabSplitB .52s cubic-bezier(.5, 0, .75, .2) forwards;
+}
+
+@keyframes slabSplitA { to { transform: translate3d(-64%, -64%, 0); } }
+@keyframes slabSplitB { to { transform: translate3d(64%, 64%, 0); } }
+
+/* ——— копия .brand-logo в центре ——— */
+.intro__logo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.92);
+}
+
+.intro.is-armed .intro__logo {
+  animation: introLogoIn .36s cubic-bezier(.2, .9, .25, 1) .04s forwards;
+}
+.intro.is-cut .intro__logo {
+  animation: introLogoOut .14s ease-in forwards;
+}
+
+@keyframes introLogoIn {
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes introLogoOut {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to   { opacity: 0; transform: translate(-50%, -50%) scale(1.16); }
+}
+
+/* на чёрном фоне слово и подчёркивание инвертируем в белый */
+.intro__logo .brand-logo__svg { height: clamp(76px, 13vw, 158px); }
+.intro__logo .brand-logo__word,
+.intro__logo .brand-logo__bar { fill: var(--bg-paper); }
+
+/* ——— блик лезвия ——— */
+.intro__glint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  width: 62vmax;
+  height: 5px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-45deg) translateX(-88vmax) scaleX(.15);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, .85) 28%,
+    #FFFFFF 45%,
+    var(--accent-red) 54%,
+    rgba(255, 255, 255, .8) 68%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  filter:
+    drop-shadow(0 0 10px rgba(255, 255, 255, .9))
+    drop-shadow(0 0 30px rgba(230, 0, 18, .75));
+}
+
+.intro.is-slash .intro__glint {
+  animation: introGlint .46s cubic-bezier(.35, 0, .2, 1) forwards;
+}
+
+@keyframes introGlint {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-45deg) translateX(-88vmax) scaleX(.15);
+  }
+  14%  { opacity: 1; }
+  46%  {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-45deg) translateX(0) scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-45deg) translateX(88vmax) scaleX(.15);
+  }
+}
+
+/* ——— подсказка ——— */
+.intro__hint {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(22px, 5vh, 54px);
+  z-index: 4;
+  margin: 0;
+  opacity: 0;
+  transform: translateX(-50%);
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, .5);
+  transition: opacity .25s ease;
+  white-space: nowrap;
+}
+
+.intro.is-armed .intro__hint { opacity: 1; }
+.intro.is-open .intro__hint { opacity: 0; transition-delay: 0s; }
+
+/* быстрый пропуск по клику / Esc */
+.intro.is-done {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease;
+}
+
+/* ------------------------------------------------------------
+   12.2 «Впечатывание» фреймов при прокрутке (IntersectionObserver)
+   Базовый .reveal ставит только JS — без скрипта страница остаётся
+   полностью видимой. После анимации transform возвращается в none,
+   поэтому stacking context исчезает и порядок слоёв не меняется.
+   ------------------------------------------------------------ */
+.reveal {
+  opacity: 0;
+  transform: translate3d(0, 38px, 0) scale(1.04);
+}
+
+.reveal.is-in {
+  animation: revealStamp .58s cubic-bezier(.16, 1, .3, 1) var(--reveal-delay, 0s) both;
+}
+
+/* красный «штамп» по контуру, пока фрейм впечатывается */
+.reveal.is-in .frame__stroke path {
+  animation: revealInk .62s ease-out var(--reveal-delay, 0s) both;
+}
+
+@keyframes revealStamp {
+  0%   { opacity: 0; transform: translate3d(0, 44px, 0) scale(1.05); }
+  38%  { opacity: 1; transform: translate3d(0, -7px, 0) scale(.982); }
+  66%  { opacity: 1; transform: translate3d(0, 3px, 0) scale(1.006); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes revealInk {
+  0%, 32% { stroke: var(--accent-red); }
+  100%    { stroke: var(--ink-black); }
+}
+
+/* ------------------------------------------------------------
+   12.3 ОНОМАТОПЕЯ ПРИ КЛИКЕ — манга-звук возле курсора, ~0.6с
+   ------------------------------------------------------------ */
+.sfx {
+  position: fixed;
+  z-index: 9200;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.sfx__tag {
+  display: block;
+  padding: .3em .62em;
+  color: var(--ink-black);
+  background: var(--bg-paper);
+  border: 3px solid currentColor;
+  box-shadow: 5px 5px 0 currentColor;
+  font-family: var(--font-display);
+  font-size: clamp(19px, 2.4vw, 32px);
+  line-height: 1.1;
+  letter-spacing: .03em;
+  white-space: nowrap;
+  transform: rotate(var(--r, 0deg)) skewX(-7deg) scale(.4);
+  animation: sfxPop .6s cubic-bezier(.2, .9, .3, 1) forwards;
+}
+
+.sfx--red .sfx__tag {
+  color: var(--accent-red);
+}
+
+@keyframes sfxPop {
+  0%   { opacity: 0; transform: rotate(var(--r)) skewX(-7deg) scale(.35); }
+  16%  { opacity: 1; transform: rotate(var(--r)) skewX(-7deg) scale(1.22); }
+  34%  { opacity: 1; transform: rotate(var(--r)) skewX(-7deg) scale(.96); }
+  48%  { opacity: 1; transform: rotate(var(--r)) skewX(-7deg) scale(1.06); }
+  74%  { opacity: 1; transform: rotate(var(--r)) skewX(-7deg) scale(1); }
+  100% { opacity: 0; transform: rotate(var(--r)) skewX(-7deg) scale(1.1) translateY(-18px); }
+}
+
+/* ------------------------------------------------------------
+   12.4 СЕКРЕТНАЯ VHS-ПАСХАЛКА В УГЛУ ФУТЕРА
+   ------------------------------------------------------------ */
+.vhs-secret {
+  position: absolute;
+  right: clamp(12px, 1.8vw, 24px);
+  bottom: clamp(10px, 1.5vw, 18px);
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 7px 9px;
+  border: 2px dashed rgba(255, 255, 255, .28);
+  background: transparent;
+  color: rgba(255, 255, 255, .48);
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: .08em;
+  line-height: 1.2;
+  cursor: pointer;
+  opacity: .72;
+  transition: opacity .2s ease, color .2s ease, border-color .2s ease, transform .2s ease;
+}
+
+.vhs-secret:hover,
+.vhs-secret:focus-visible {
+  opacity: 1;
+  color: var(--accent-red);
+  border-color: var(--accent-red);
+  transform: rotate(-2deg) scale(1.05);
+}
+
+.vhs-secret:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 3px;
+}
+
+.vhs-secret__icon {
+  width: clamp(38px, 4vw, 50px);
+  height: auto;
+}
+
+.vhs-secret__body  { fill: currentColor; }
+.vhs-secret__win   { fill: #111111; }
+.vhs-secret__label { fill: var(--accent-red); }
+
+.vhs-secret__caption {
+  max-width: 9ch;
+  text-align: center;
+}
+
+/* под правым углом остаётся место под подпись копирайта */
+@media (min-width: 721px) {
+  .footer__copy { padding-right: 150px; }
+}
+
+/* ------------------------------------------------------------
+   12.5 «ЗАЖЁВАННАЯ ПЛЁНКА» — глитч-слой (~0.5с) перед модалкой
+   ------------------------------------------------------------ */
+.vhs-chew {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 9400;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, .55) 0 2px, rgba(0, 0, 0, 0) 2px 5px),
+    linear-gradient(rgba(255, 255, 255, .07), rgba(230, 0, 18, .14));
+  mix-blend-mode: multiply;
+}
+
+.vhs-chew.is-on {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* цветовые сдвиги и «рваные» полосы кадра */
+.vhs-chew::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 0, 60, .6) 0%,
+    rgba(0, 255, 255, .4) 42%,
+    rgba(255, 255, 255, .25) 70%,
+    transparent 100%
+  );
+}
+
+/* выбросы строк — светлые блики плюс «проскок» кадра */
+.vhs-chew::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  mix-blend-mode: overlay;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .16) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, transparent 38%, rgba(255, 255, 255, .65) 47%, transparent 56%);
+}
+
+.vhs-chew.is-on::before { opacity: 1; animation: chewBands .5s steps(7) infinite; }
+.vhs-chew.is-on::after  { opacity: 1; animation: chewDrop .5s steps(6) infinite; }
+
+@keyframes chewBands {
+  0%   { clip-path: inset(12% 0 68% 0); transform: translateX(-5%); }
+  14%  { clip-path: inset(54% 0 30% 0); transform: translateX(6%); }
+  28%  { clip-path: inset(4% 0 86% 0);  transform: translateX(-7%); }
+  42%  { clip-path: inset(72% 0 12% 0); transform: translateX(4%); }
+  56%  { clip-path: inset(32% 0 52% 0); transform: translateX(-6%); }
+  70%  { clip-path: inset(62% 0 26% 0); transform: translateX(7%); }
+  84%  { clip-path: inset(20% 0 70% 0); transform: translateX(-4%); }
+  100% { clip-path: inset(46% 0 44% 0); transform: translateX(5%); }
+}
+
+@keyframes chewDrop {
+  0%   { background-position: 0 0, 0 -40%; }
+  50%  { background-position: 0 42px, 0 120%; }
+  100% { background-position: 0 84px, 0 270%; }
+}
+
+/* сам «кадр» дёргается — пошагово, без сглаживания */
+body.is-vhs-chew .page,
+body.is-vhs-chew .footer {
+  animation: chewShift .5s steps(1, end) both;
+}
+
+@keyframes chewShift {
+  0%   { transform: translate3d(0, 0, 0); }
+  12%  { transform: translate3d(-17px, 2px, 0); }
+  24%  { transform: translate3d(14px, -3px, 0) skewX(-1.4deg); }
+  36%  { transform: translate3d(-9px, 0, 0); }
+  48%  { transform: translate3d(19px, 3px, 0) skewX(1.1deg); }
+  60%  { transform: translate3d(-15px, -2px, 0); }
+  72%  { transform: translate3d(8px, 1px, 0) skewX(-.7deg); }
+  84%  { transform: translate3d(-5px, 0, 0); }
+  100% { transform: none; }
+}
+
+/* ------------------------------------------------------------
+   12.6 МАНГА-МОДАЛКА С ПРОМОКОДОМ
+   ------------------------------------------------------------ */
+.modal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 9500;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 4vw, 40px);
+}
+
+.modal[hidden] { display: none; }
+
+.modal__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 13, 13, .74);
+  animation: fadeIn .2s ease both;
+}
+
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.modal__card {
+  position: relative;
+  width: min(100%, 580px);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: clamp(30px, 4.4vw, 46px) clamp(24px, 4vw, 42px) clamp(24px, 3.4vw, 34px);
+  background: var(--bg-paper);
+  border: 4px solid var(--ink-black);
+  box-shadow: 14px 14px 0 var(--ink-black);
+  animation: modalIn .34s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(34px) scale(.94) rotate(-1.2deg); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* красно-чёрная «опасная» лента по верхнему краю */
+.modal__card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 11px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--accent-red) 0 22px,
+    var(--ink-black) 22px 44px
+  );
+}
+
+.modal__close {
+  position: absolute;
+  top: 20px;
+  right: 16px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 3px solid var(--ink-black);
+  background: var(--bg-paper);
+  color: var(--ink-black);
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, transform .15s ease;
+}
+
+.modal__close svg { width: 20px; height: 20px; }
+
+.modal__close:hover,
+.modal__close:focus-visible {
+  background: var(--accent-red);
+  color: var(--bg-paper);
+  transform: rotate(90deg);
+}
+
+.modal__close:focus-visible {
+  outline: 3px solid var(--ink-black);
+  outline-offset: 3px;
+}
+
+.modal__kicker {
+  margin: 0 46px .55em 0;
+  font-family: var(--font-display);
+  font-size: clamp(11px, 1.1vw, 13px);
+  letter-spacing: .24em;
+  text-transform: uppercase;
+  color: var(--accent-red);
+}
+
+.modal__title {
+  margin: 0 46px .5em 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(24px, 3.6vw, 38px);
+  line-height: 1.1;
+  text-transform: uppercase;
+  color: var(--ink-black);
+}
+
+.modal__lead {
+  margin: 0 0 4px;
+  font-size: clamp(16px, 1.5vw, 19px);
+  color: var(--ink-soft);
+}
+
+.modal__lead strong { color: var(--accent-red); }
+
+.modal__code {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin: clamp(18px, 2.6vw, 26px) 0 clamp(20px, 2.8vw, 28px);
+  padding: .8em .7em .85em;
+  border: 3px dashed var(--ink-black);
+  background: rgba(230, 0, 18, .06);
+  text-align: center;
+}
+
+.modal__code-label {
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: .26em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.modal__code-value {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 5.4vw, 46px);
+  letter-spacing: .08em;
+  line-height: 1.1;
+  color: var(--ink-black);
+  word-break: break-all;
+}
+
+.modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(14px, 2vw, 22px);
+}
+
+.modal__actions .btn__label {
+  font-size: clamp(15px, 1.5vw, 18px);
+  padding: .74em 1.15em;
+  box-shadow: 6px 6px 0 var(--ink-black);
+}
+
+.modal__actions .btn {
+  font-size: inherit;
+}
+
+/* чёрная кнопка «копировать» */
+.btn--ink .btn__label { background: var(--ink-black); }
+
+.btn--ink:hover .btn__label,
+.btn--ink:focus-visible .btn__label {
+  background: #2B2B2B;
+}
+
+.btn--ink.is-done .btn__label {
+  background: var(--accent-red);
+  transform: skewX(-7deg) scale(1.05);
+}
+
+.modal__foot {
+  margin: clamp(18px, 2.4vw, 26px) 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+/* ------------------------------------------------------------
+   13. ТЁМНАЯ ТЕМА ([data-theme="dark"])
+   ------------------------------------------------------------ */
+[data-theme="dark"] .speedlines__g line {
+  stroke-opacity: .22;
+}
+
+[data-theme="dark"] .speedlines--dense .speedlines__g line {
+  stroke-opacity: .18;
+}
+
+[data-theme="dark"] .hero__character,
+[data-theme="dark"] .hero__peek,
+[data-theme="dark"] .tbc__character {
+  filter: drop-shadow(0 0 1px rgba(237, 234, 226, .65)) drop-shadow(4px 5px 0 #08080A);
+}
+
+[data-theme="dark"] .eye__scan .frame__stroke path {
+  stroke: var(--border-accent);
+}
+
+[data-theme="dark"] .scan__art--color {
+  mix-blend-mode: normal;
+  filter: contrast(108%);
+}
+
+[data-theme="dark"] .section-title__label {
+  background: var(--border-accent);
+  color: var(--bg-main);
+  box-shadow: 6px 6px 0 var(--accent-red);
+}
+
+[data-theme="dark"] .cat__scan {
+  background-color: transparent;
+  filter: grayscale(100%) invert(1) contrast(120%);
+  mix-blend-mode: screen;
+  opacity: .36;
+}
+
+[data-theme="dark"] .cat:hover .cat__scan,
+[data-theme="dark"] .cat:focus-within .cat__scan {
+  opacity: .56;
+}
+
+[data-theme="dark"] .cat__num {
+  background: var(--border-accent);
+  color: var(--bg-main);
+}
+
+[data-theme="dark"] .cat__title {
+  text-shadow: 0 0 7px #18181C, 0 0 16px #18181C, 2px 2px 0 #18181C;
+}
+
+[data-theme="dark"] .cat__desc,
+[data-theme="dark"] .cat__link {
+  text-shadow: 0 0 7px #18181C, 0 0 14px #18181C;
+}
+
+[data-theme="dark"] .step:nth-child(1) .step__body::before {
+  background-image: radial-gradient(circle at 1.5px 1.5px, rgba(237, 234, 226, .22) 1.5px, transparent 2px);
+}
+
+[data-theme="dark"] .step__bg-lines line {
+  stroke: var(--text-primary);
+}
+
+[data-theme="dark"] .step:nth-child(3) .step__body {
+  background-color: #111114;
+}
+
+[data-theme="dark"] .bubble__shape {
+  filter: drop-shadow(5px 5px 0 #2A2A32);
+}
+
+[data-theme="dark"] .bubble__shape path {
+  fill: #1E1E24;
+  stroke: var(--border-accent);
+}
+
+[data-theme="dark"] .step__bubble--burst .bubble__shape {
+  filter: drop-shadow(5px 5px 0 var(--accent-red));
+}
+
+[data-theme="dark"] .step:hover .bubble__shape,
+[data-theme="dark"] .step:focus-within .bubble__shape {
+  filter: drop-shadow(5px 5px 0 var(--accent-red));
+}
+
+[data-theme="dark"] .step__num {
+  border-color: var(--border-accent);
+  box-shadow: 2px 2px 0 #08080A;
+}
+
+[data-theme="dark"] .step__text {
+  color: #C8C4BA;
+}
+
+[data-theme="dark"] .step__connector {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-accent);
+}
+
+[data-theme="dark"] .btn__label {
+  color: #FFFFFF;
+  border-color: var(--border-accent);
+  box-shadow: 7px 7px 0 var(--shadow-hard);
+}
+
+[data-theme="dark"] .btn--ink .btn__label {
+  color: #0D0D0D;
+  background: var(--border-accent);
+}
+
+[data-theme="dark"] .btn--ink:hover .btn__label,
+[data-theme="dark"] .btn--ink:focus-visible .btn__label {
+  background: #D8D4CA;
+}
+
+[data-theme="dark"] .qr {
+  background: #FFFFFF;
+  color: #0D0D0D;
+  border-color: var(--border-accent);
+  box-shadow: 6px 6px 0 var(--shadow-hard);
+}
+
+[data-theme="dark"] .qr__caption {
+  color: #0D0D0D;
+}
+
+[data-theme="dark"] .footer {
+  background-color: #08080A;
+  border-top: 3px solid var(--accent-red);
+}
+
+[data-theme="dark"] .vhs-secret__win {
+  fill: #08080A;
+}
+
+[data-theme="dark"] .modal__card {
+  background: var(--bg-surface);
+  border-color: var(--border-accent);
+  box-shadow: 12px 12px 0 var(--accent-red);
+}
+
+[data-theme="dark"] .modal__close {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-accent);
+}
+
+[data-theme="dark"] .modal__code {
+  border-color: var(--border-accent);
+  background: rgba(230, 30, 42, .12);
+}
+
+[data-theme="dark"] .sfx__tag {
+  background: var(--bg-surface);
+}
+
+/* уважаем отключение анимаций/эффектов системой */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .btn__label {
+    transition: none;
+  }
+
+  .cat__scan,
+  .cat__scan::after,
+  .cat__link {
+    transition: none;
+  }
+
+  .cat--vhs:hover .cat__body::before,
+  .cat--vhs:hover .cat__body::after,
+  .cat--vhs:hover .cat__title,
+  .cat--vhs:hover .cat__num {
+    animation: none;
+  }
+
+  /* ——— интерактив из js/main.js ——— */
+
+  /* заставка не показываем вообще (JS дополнительно снимает её с DOM) */
+  .intro {
+    display: none;
+  }
+
+  /* фреймы сразу на месте, без «впечатывания» */
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+  .reveal.is-in,
+  .reveal.is-in .frame__stroke path {
+    animation: none;
+  }
+
+  /* ономатопея — только мягкое проявление */
+  .sfx__tag {
+    animation: sfxFade .6s ease forwards;
+    transform: rotate(var(--r)) skewX(-7deg);
+  }
+  @keyframes sfxFade {
+    0%   { opacity: 0; }
+    18%  { opacity: 1; }
+    76%  { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  /* глитч плёнки: без скачков кадра — просто затемнение */
+  body.is-vhs-chew .page,
+  body.is-vhs-chew .footer {
+    animation: none;
+  }
+  .vhs-chew.is-on::before,
+  .vhs-chew.is-on::after {
+    animation: none;
+  }
+
+  .modal__card,
+  .modal__backdrop {
+    animation: fadeIn .16s ease both;
+  }
+}

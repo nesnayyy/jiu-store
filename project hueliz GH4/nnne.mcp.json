@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "npx",
+      "args": ["-y", "shadcn@latest", "mcp"]
+    },
+    "animatedwebs": {
+      "type": "http",
+      "url": "https://mcp.animatedwebs.com/mcp"
+    },
+    "withicons": {
+      "command": "npx",
+      "args": ["-y", "@withicons/mcp"]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest"]
+    }
+  }
+}
